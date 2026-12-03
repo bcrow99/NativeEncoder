@@ -82,11 +82,15 @@ against 1 cost 1.25% with Context aware and LS (4,126,314 bytes), 0.9% with
 Avg, and 0.24% with Huffman.
 
 Many bands suit the average deltas, whose bands the reader decodes all at
-once. With LS each band carries its fits (about 2.5 MB a channel on a wide
-image), so the reader decodes LS bands one for each 6 processors at a time
-(NativeReader.bandsAtOnce): with all of a 64-band LS file's bands at once,
-decoding was up to 3 times slower than in 1 band on a Ryzen 7 5700G (16
-threads, Windows), and a quarter slower on 4 cores (Linux). For a reader with
+once. With LS each band carries its fits (about 0.7 KB a column a channel),
+so the reader decodes LS bands one for each 6 processors at a time, but at
+most 2 for an image up to 6000 columns wide and 1 for a wider one, giving each
+channel's fit the processors left over as helpers (NativeReader.bandsAtOnce
+and lsHelpers): with all of a 64-band LS file's bands at once, decoding was up
+to 3 times slower than in 1 band on a Ryzen 7 5700G (16 threads, Windows), and
+a quarter slower on 4 cores (Linux); and on 7028-wide camera images, 3 bands at
+once without helpers took 40 to 70% longer than 1 at once with 4 helpers
+(LSDecodeBench). For a reader with
 two threads a core, LS decoding is fastest with one a core (start /affinity
 or taskset): the fits fill the caches the two share.
 
@@ -167,7 +171,7 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | Folder | Eclipse project | What it is |
 |---|---|---|
 | java/src | NativeEncoder (Java) | the native writers and readers and the mappers (the default package); src/test: the regression test's tools, test.Drive and test.Decode (package test) |
-| java/bench | | the Java halves of the benchmarks (RowFitBench, CoderBench, DecoderBench, PairBench, ScaleBench; the default package: they use DeltaMapper's package-private classes) |
+| java/bench | | the Java halves of the benchmarks (RowFitBench, CoderBench, DecoderBench, PairBench, ScaleBench, LSDecodeBench; the default package: they use DeltaMapper's package-private classes) |
 | java/run_tests.sh, .bat | | the regression test |
 | java/launch | | shared run configurations (they appear under Run and External Tools) |
 | gpu | | an experiment: the encoder's least-squares fit on the GPU (OpenCL), compared with the C (see GPU below) |
@@ -299,6 +303,7 @@ shared from java/launch:
 | DecoderBench | asks for an image; codes it as Save does, then times the reader's decoding (all three channels at once) in Java and in C through JNI, checking the deltas and values are the same |
 | PairBench | asks for an image; codes it as Save does with both codings (LS deltas), in 1 and 4 bands, and times each one's encode (with its decode check) and its decoding (best of 5), then the decoding's parts in 1 band: the context aware decoder and fit, the Huffman decoding, and its fit rebuild |
 | ScaleBench | asks for an image; tiles it 2 x 2 and times each coding (context aware, Context tables, Huffman and Huffman tables, LS and Avg deltas) in 1, 2, 4 ... 64 bands, encode and decode, with the file's size (see native/run_scale below) |
+| LSDecodeBench | `java LSDecodeBench image [quant shift runs bands codings]` (default 0 0 2 1,8,32 A,T,H,N); times NativeReader's LS decoding of each coding with each number of bands decoded at once (1 to 8) and of fit helpers a channel (0, 1, 2, 4), against the reader's own choice (through the system properties nativereader.bands and nativereader.helpers, which the reader otherwise leaves alone) |
 | CoderBench | asks for an image; makes its deltas as Save does, then times the mixed coder in Java (packMixedDeltasJava) and in C through JNI, checking the bytes are the same |
 
 The Java launches give the JVM `--enable-native-access=ALL-UNNAMED`, which
