@@ -84,9 +84,9 @@ Avg, and 0.24% with Huffman.
 Many bands suit the average deltas, whose bands the reader decodes all at
 once. With LS each band carries its fits (about 0.7 KB a column a channel),
 so the reader decodes LS bands one for each 6 processors at a time, but at
-most 2 for an image up to 6000 columns wide and 1 for a wider one, giving each
-channel's fit the processors left over as helpers (NativeReader.bandsAtOnce
-and lsHelpers): with all of a 64-band LS file's bands at once, decoding was up
+most 2 for an image up to 6000 columns wide (or with Huffman) and 1 for a
+wider one, giving each channel's fit the processors left over as helpers
+(NativeReader.bandsAtOnce and lsHelpers; measured on 16 and 12 processors): with all of a 64-band LS file's bands at once, decoding was up
 to 3 times slower than in 1 band on a Ryzen 7 5700G (16 threads, Windows), and
 a quarter slower on 4 cores (Linux); and on 7028-wide camera images, 3 bands at
 once without helpers took 40 to 70% longer than 1 at once with 4 helpers
@@ -102,7 +102,7 @@ into the image, in one pass; and the LS writer refits the bands' first rows
 all at once. Together, on the Ryzen with 16 threads, Huffman Avg went from
 1.04 to 0.69 s (encode and decode) and Mixed Avg from 1.79 to 1.31 s. The
 Huffman reader also decodes and rebuilds each Avg band in one C step
-(NativeWriter.huffmanAverage; native version 16). Version 17 added the neighbour Huffman decoding in C (native/NeighbourMapper.c), version 18 its coding, version 19 the flipped signs (Neighbour Huffman version 2), version 20 the second opinions (Neighbour Huffman version 3, decoded inside the rebuilding: DeltaMapper_decodeRowFitChannelsWith, NeighbourMapper_average), version 21 the Context tables (ContextTables.c; NeighbourMapper.c's bit streams and code lengths moved to LengthCoding.c, which both use), version 22 Context tables version 2 (each channel's own contexts: ContextTables_pixel, ContextTables_average), version 23 Huffman's bit-pair transform kept for as many passes as make the Huffman code smallest (StringMapper_compressStringsForHuffman).
+(NativeWriter.huffmanAverage; native version 16). Version 17 added the neighbour Huffman decoding in C (native/NeighbourMapper.c), version 18 its coding, version 19 the flipped signs (Neighbour Huffman version 2), version 20 the second opinions (Neighbour Huffman version 3, decoded inside the rebuilding: DeltaMapper_decodeRowFitChannelsWith, NeighbourMapper_average), version 21 the Context tables (ContextTables.c; NeighbourMapper.c's bit streams and code lengths moved to LengthCoding.c, which both use), version 22 Context tables version 2 (each channel's own contexts: ContextTables_pixel, ContextTables_average), version 23 Huffman's bit-pair transform kept for as many passes as make the Huffman code smallest (StringMapper_compressStringsForHuffman), version 24 the smoothing (DeltaMapper_smooth: Quantization > Smoothing).
 
 With the context aware coding the coder, which both share, is most of the
 time. Its C decoder was sped up (about 12% on one core: the earlier
@@ -180,6 +180,7 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | File | What it is |
 |---|---|
 | java/src/NativeWriter.java | the writer: SimpleWriter2 1.1 and HuffmanWriter in one, with the Delta (LS, Avg) and Entropy (Context aware, Context tables, Huffman, Huffman tables) menus; the Huffman coding (huffmanCode, huffmanRead, huffmanDecode) and its native methods (stringListNative, packRegularCodeNative, huffmanDecodeNative, rebuildHuffmanChannelsNative) |
+| java/src/SmoothMapper.java | Quantization > Smoothing: edge-preserving noise reduction before quantizing, of red, green and blue or of the colour only (blue - green, red - green), by a bilateral filter or anisotropic diffusion, level 0 (none) to 10; in integers, so the same image to the bit as the C (DeltaMapper_smooth) and DeltaEncoder3's smooth_mapper.py. The same file is in DeltaEncoder. The file format doesn't change |
 | java/src/NativeReader.java | the reader for all its formats (decodeMixed: streaming, each channel as its bytes arrive; decodeHuffman, decodeTables, decodeAlone: read, then decoded and rebuilt a band at a time) |
 | java/src/ContextTables.java, NeighbourMapper.java, LengthCoding.java | DeltaEncoder's, whole: the Context tables coding, the neighbour Huffman coding (the Java when the library isn't there), and the table machinery they and the Huffman coding share |
 | java/src/NativePacketWriter.java, NativePacketReader.java | DeltaEncoder's PacketWriter and PacketReader (2.2; Packet format 'P'), with the segmentation, the reader's deltas and its last steps in C. The reader's native methods are the writer's (segmentNative, packSegmentsNative, restoreNative, restoreDeltasNative) |
@@ -189,6 +190,7 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | java/src/CodeMapper.java, StringMapper.java, SegmentMapper.java | DeltaEncoder's, whole: NativeWriter and NativeReader use CodeMapper's and StringMapper's Huffman coding, the Packet pair all three (the Java when the library isn't there) |
 | native/DeltaMapper.c, .h | DeltaMapper's methods in C, under the same names (so far RowFit: RowFit_init, _start, _moveTo, _addColumns, _solveRow, _solvePoints, _predict, _plane) |
 | native/DeltaMapper.c, .h (2) | ... and the context aware coder: DeltaMapper_packMixedDeltas (MixedModels_init, _contexts, _contextsRow, _update, _encode), the same bytes as packMixedDeltas |
+| native/DeltaMapper.c, .h (smoothing) | ... and SmoothMapper.smooth: DeltaMapper_smooth (the bilateral filter and anisotropic diffusion, a range of rows a thread), the same image as the Java |
 | native/DeltaMapper.c, .h (3) | ... and the reader's decoding: DeltaMapper_decodeRowFitChannels (MixedModels_decode, _earlierRows; each channel's decoder and helper threads, as RowWave), the same deltas and values as getValuesFromRowFitChannels; DeltaMapper_decodeAverageChannels, the same for the average deltas (getValuesFromAverageChannels: each channel's decoder thread, with the average of left and above in place of the fit) |
 | native/DeltaMapper.c, .h (4) | ... and the reader's last steps: DeltaMapper_getPixels (getBlueGreenRed, ResizeMapper.resize2 or resize, and getPixel in one pass, on threads), the same image as the Java. resize's maps come from DeltaMapper.resizeMap, which runs ResizeMapper.resizeX and resizeY on a line of known values |
 | native/DeltaMapper.c, .h (5) | ... and the writer's Apply (DeltaMapper_applyQuantize, _applyPreview) and decode check (DeltaMapper_checkMixedDeltas) |
@@ -303,7 +305,7 @@ shared from java/launch:
 | DecoderBench | asks for an image; codes it as Save does, then times the reader's decoding (all three channels at once) in Java and in C through JNI, checking the deltas and values are the same |
 | PairBench | asks for an image; codes it as Save does with both codings (LS deltas), in 1 and 4 bands, and times each one's encode (with its decode check) and its decoding (best of 5), then the decoding's parts in 1 band: the context aware decoder and fit, the Huffman decoding, and its fit rebuild |
 | ScaleBench | asks for an image; tiles it 2 x 2 and times each coding (context aware, Context tables, Huffman and Huffman tables, LS and Avg deltas) in 1, 2, 4 ... 64 bands, encode and decode, with the file's size (see native/run_scale below) |
-| LSDecodeBench | `java LSDecodeBench image [quant shift runs bands codings]` (default 0 0 2 1,8,32 A,T,H,N); times NativeReader's LS decoding of each coding with each number of bands decoded at once (1 to 8) and of fit helpers a channel (0, 1, 2, 4), against the reader's own choice (through the system properties nativereader.bands and nativereader.helpers, which the reader otherwise leaves alone) |
+| LSDecodeBench | `java LSDecodeBench image [quant shift runs bands codings at_once helpers]` (default 0 0 2 1,8,32 A,T,H,N 1,2,3,4,6,8 0,1,2,3,4); times NativeReader's LS decoding of each coding with each number of bands decoded at once and of fit helpers a channel, against the reader's own choice (through the system properties nativereader.bands and nativereader.helpers, which the reader otherwise leaves alone) |
 | CoderBench | asks for an image; makes its deltas as Save does, then times the mixed coder in Java (packMixedDeltasJava) and in C through JNI, checking the bytes are the same |
 
 The Java launches give the JVM `--enable-native-access=ALL-UNNAMED`, which
