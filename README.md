@@ -42,6 +42,24 @@ NativeReader reads them all, by the file's first byte, and DeltaEncoder's
 GenericWriter and GenericReader write and read the same files. Any native method must
 leave the files and the decoded images byte for byte the same.
 
+They also code **deep images**: 16-bit PNGs whose values have more than 8
+bits, such as ArwDemosaic's camera colours (14 bits), as DeltaEncoder's
+GenericWriter and GenericReader do (DeepImage, ArwDemosaic and ArwReader are
+DeltaEncoder's, whole). Everything is coded at the image's precision: Color
+Resolution drops up to depth - 1 bits; Smoothing works in a square-root
+domain where the sensor's noise is about the same at every brightness
+(SmoothMapper, DeltaEncoder's, whole; in C with the library,
+DeltaMapper_smooth, native version 25); every coding, delta type and band
+count works as for 8 bits. The preview shows camera colours with their white
+balance, colour matrix and sRGB curve. The file starts with a prefix
+(DeepImage: 'D', the depth and the PNG's profile, gamma and text entries),
+then is the usual format; 8-bit images' files are unchanged. `java
+NativeReader file [out.png]` writes the decoded image: a deep one as a 16-bit
+PNG with its profile and text entries (byte-identical to the original when
+coded losslessly), an 8-bit one as an ordinary PNG. The files and PNGs are
+GenericWriter's and GenericReader's (and DeltaEncoder3's generic_writer.py's
+and generic_reader.py's), byte for byte.
+
 In C so far: the writer's least-squares fit (DeltaMapper.RowFit.plane), its
 context aware coder (DeltaMapper.packMixedDeltas) and decode check, and its
 Apply (quantizing, the candidate channels, the preview); the Huffman coding
@@ -82,15 +100,11 @@ against 1 cost 1.25% with Context aware and LS (4,126,314 bytes), 0.9% with
 Avg, and 0.24% with Huffman.
 
 Many bands suit the average deltas, whose bands the reader decodes all at
-once. With LS each band carries its fits (about 0.7 KB a column a channel),
-so the reader decodes LS bands one for each 6 processors at a time, but at
-most 2 for an image up to 6000 columns wide (or with Huffman) and 1 for a
-wider one, giving each channel's fit the processors left over as helpers
-(NativeReader.bandsAtOnce and lsHelpers; measured on 16 and 12 processors): with all of a 64-band LS file's bands at once, decoding was up
-to 3 times slower than in 1 band on a Ryzen 7 5700G (16 threads, Windows), and
-a quarter slower on 4 cores (Linux); and on 7028-wide camera images, 3 bands at
-once without helpers took 40 to 70% longer than 1 at once with 4 helpers
-(LSDecodeBench). For a reader with
+once. With LS each band carries its fits (about 2.5 MB a channel on a wide
+image), so the reader decodes LS bands one for each 6 processors at a time
+(NativeReader.bandsAtOnce): with all of a 64-band LS file's bands at once,
+decoding was up to 3 times slower than in 1 band on a Ryzen 7 5700G (16
+threads, Windows), and a quarter slower on 4 cores (Linux). For a reader with
 two threads a core, LS decoding is fastest with one a core (start /affinity
 or taskset): the fits fill the caches the two share.
 
@@ -102,7 +116,7 @@ into the image, in one pass; and the LS writer refits the bands' first rows
 all at once. Together, on the Ryzen with 16 threads, Huffman Avg went from
 1.04 to 0.69 s (encode and decode) and Mixed Avg from 1.79 to 1.31 s. The
 Huffman reader also decodes and rebuilds each Avg band in one C step
-(NativeWriter.huffmanAverage; native version 16). Version 17 added the neighbour Huffman decoding in C (native/NeighbourMapper.c), version 18 its coding, version 19 the flipped signs (Neighbour Huffman version 2), version 20 the second opinions (Neighbour Huffman version 3, decoded inside the rebuilding: DeltaMapper_decodeRowFitChannelsWith, NeighbourMapper_average), version 21 the Context tables (ContextTables.c; NeighbourMapper.c's bit streams and code lengths moved to LengthCoding.c, which both use), version 22 Context tables version 2 (each channel's own contexts: ContextTables_pixel, ContextTables_average), version 23 Huffman's bit-pair transform kept for as many passes as make the Huffman code smallest (StringMapper_compressStringsForHuffman), version 24 the smoothing (DeltaMapper_smooth: Quantization > Smoothing).
+(NativeWriter.huffmanAverage; native version 16). Version 17 added the neighbour Huffman decoding in C (native/NeighbourMapper.c), version 18 its coding, version 19 the flipped signs (Neighbour Huffman version 2), version 20 the second opinions (Neighbour Huffman version 3, decoded inside the rebuilding: DeltaMapper_decodeRowFitChannelsWith, NeighbourMapper_average), version 21 the Context tables (ContextTables.c; NeighbourMapper.c's bit streams and code lengths moved to LengthCoding.c, which both use), version 22 Context tables version 2 (each channel's own contexts: ContextTables_pixel, ContextTables_average), version 23 Huffman's bit-pair transform kept for as many passes as make the Huffman code smallest (StringMapper_compressStringsForHuffman).
 
 With the context aware coding the coder, which both share, is most of the
 time. Its C decoder was sped up (about 12% on one core: the earlier
@@ -180,17 +194,17 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | File | What it is |
 |---|---|
 | java/src/NativeWriter.java | the writer: SimpleWriter2 1.1 and HuffmanWriter in one, with the Delta (LS, Avg) and Entropy (Context aware, Context tables, Huffman, Huffman tables) menus; the Huffman coding (huffmanCode, huffmanRead, huffmanDecode) and its native methods (stringListNative, packRegularCodeNative, huffmanDecodeNative, rebuildHuffmanChannelsNative) |
-| java/src/SmoothMapper.java | Quantization > Smoothing: edge-preserving noise reduction before quantizing, of red, green and blue or of the colour only (blue - green, red - green), by a bilateral filter or anisotropic diffusion, level 0 (none) to 10; in integers, so the same image to the bit as the C (DeltaMapper_smooth) and DeltaEncoder3's smooth_mapper.py. The same file is in DeltaEncoder. The file format doesn't change |
 | java/src/NativeReader.java | the reader for all its formats (decodeMixed: streaming, each channel as its bytes arrive; decodeHuffman, decodeTables, decodeAlone: read, then decoded and rebuilt a band at a time) |
 | java/src/ContextTables.java, NeighbourMapper.java, LengthCoding.java | DeltaEncoder's, whole: the Context tables coding, the neighbour Huffman coding (the Java when the library isn't there), and the table machinery they and the Huffman coding share |
 | java/src/NativePacketWriter.java, NativePacketReader.java | DeltaEncoder's PacketWriter and PacketReader (2.2; Packet format 'P'), with the segmentation, the reader's deltas and its last steps in C. The reader's native methods are the writer's (segmentNative, packSegmentsNative, restoreNative, restoreDeltasNative) |
 | java/src/DeltaMapper.java | the channels, the deltas of every type, the least-squares fit from the rows above (RowFit, RowWave), the context aware coding (MixedModels): DeltaEncoder's DeltaMapper, whole, with the native methods' declarations and the Java they stand in for |
 | java/src/ArithmeticMapper.java | the arithmetic and range coders (RangeEncoder, RangeDecoder, Arriving): DeltaEncoder's ArithmeticMapper, whole, plus Arriving.awaitAll |
 | java/src/ResizeMapper.java, ViewerSupport.java | resizing (resize, resize2); the windows, dialogs and parallel helpers |
+| java/src/SmoothMapper.java | DeltaEncoder's, whole: Quantization > Smoothing in Java (8-bit values, and deep images in the square-root domain), the same image as DeltaMapper_smooth |
+| java/src/DeepImage.java, ArwDemosaic.java, ArwReader.java | DeltaEncoder's, whole: deep images (16-bit PNGs read, their preview, the coded files' prefix, the PNG the reader writes, with ArwDemosaic's PNG writer) |
 | java/src/CodeMapper.java, StringMapper.java, SegmentMapper.java | DeltaEncoder's, whole: NativeWriter and NativeReader use CodeMapper's and StringMapper's Huffman coding, the Packet pair all three (the Java when the library isn't there) |
 | native/DeltaMapper.c, .h | DeltaMapper's methods in C, under the same names (so far RowFit: RowFit_init, _start, _moveTo, _addColumns, _solveRow, _solvePoints, _predict, _plane) |
 | native/DeltaMapper.c, .h (2) | ... and the context aware coder: DeltaMapper_packMixedDeltas (MixedModels_init, _contexts, _contextsRow, _update, _encode), the same bytes as packMixedDeltas |
-| native/DeltaMapper.c, .h (smoothing) | ... and SmoothMapper.smooth: DeltaMapper_smooth (the bilateral filter and anisotropic diffusion, a range of rows a thread), the same image as the Java |
 | native/DeltaMapper.c, .h (3) | ... and the reader's decoding: DeltaMapper_decodeRowFitChannels (MixedModels_decode, _earlierRows; each channel's decoder and helper threads, as RowWave), the same deltas and values as getValuesFromRowFitChannels; DeltaMapper_decodeAverageChannels, the same for the average deltas (getValuesFromAverageChannels: each channel's decoder thread, with the average of left and above in place of the fit) |
 | native/DeltaMapper.c, .h (4) | ... and the reader's last steps: DeltaMapper_getPixels (getBlueGreenRed, ResizeMapper.resize2 or resize, and getPixel in one pass, on threads), the same image as the Java. resize's maps come from DeltaMapper.resizeMap, which runs ResizeMapper.resizeX and resizeY on a line of known values |
 | native/DeltaMapper.c, .h (5) | ... and the writer's Apply (DeltaMapper_applyQuantize, _applyPreview) and decode check (DeltaMapper_checkMixedDeltas) |
@@ -203,6 +217,7 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | native/ContextTables.c, .h | ContextTables' Context tables coding in C: ContextTables_code (each pixel's own context, ContextTables_ownContext), ContextTables_decoder (version 2's tables, when they fit, by context itself and a byte a symbol: TablesDecoder_nextOwn), ContextTables_pixel (with DeltaMapper_decodeRowFitChannelsWith) and ContextTables_average, ContextTables_check: the same bytes and deltas; version 1's tables decoded by TablesDecoder_next, which DeltaMapper_decodeTablesRowFitChannels and _decodeTablesAverageChannels call at each pixel, after its model's context alone |
 | native/LengthCoding.c, .h | the bit streams, canonical Huffman tables and compact code lengths (LengthCoding's BitReader, BitWriter, Table, writeLengthSymbols and readLengthSymbols) that NeighbourMapper.c and ContextTables.c share |
 | native/BlockPool.c, .h | the library's memory, kept for reuse: every C file includes BlockPool.h last, which makes its malloc, calloc, realloc and free the pool's; freed blocks of 1 MB or more are kept (up to a quarter of the memory, at most 2 GB) and handed out again, so a program that keeps running doesn't get fresh memory, page by page from the system, for every frame |
+| native/ArwReader.c, .h, ArwDemosaic.c | not part of the library: the command-line program ArwDemosaic, DeltaEncoder's ArwReader.java and ArwDemosaic.java in C (a Sony ARW to a 16-bit PNG; see Running) |
 | native/DeltaMapper_jni.c | the native methods DeltaMapper.java declares (rowFitPlane, packMixedDeltasNative, decodeRowFitChannelsNative, decodeAverageChannelsNative, getPixelsNative, applyQuantizeNative, applyPreviewNative, checkMixedDeltasNative, rebuildRowFitChannelsNative), NativeWriter declares (stringListNative, packRegularCodeNative, huffmanDecodeNative, rebuildHuffmanChannelsNative) and NativePacketWriter declares (segmentNative, packSegmentsNative, restoreNative, restoreDeltasNative), built with DeltaMapper.c, ArithmeticMapper.c, StringMapper.c, CodeMapper.c, SegmentMapper.c and BlockPool.c into the library DeltaMapper |
 
 ## Setting up Eclipse (Windows and Linux)
@@ -305,7 +320,7 @@ shared from java/launch:
 | DecoderBench | asks for an image; codes it as Save does, then times the reader's decoding (all three channels at once) in Java and in C through JNI, checking the deltas and values are the same |
 | PairBench | asks for an image; codes it as Save does with both codings (LS deltas), in 1 and 4 bands, and times each one's encode (with its decode check) and its decoding (best of 5), then the decoding's parts in 1 band: the context aware decoder and fit, the Huffman decoding, and its fit rebuild |
 | ScaleBench | asks for an image; tiles it 2 x 2 and times each coding (context aware, Context tables, Huffman and Huffman tables, LS and Avg deltas) in 1, 2, 4 ... 64 bands, encode and decode, with the file's size (see native/run_scale below) |
-| LSDecodeBench | `java LSDecodeBench image [quant shift runs bands codings at_once helpers]` (default 0 0 2 1,8,32 A,T,H,N 1,2,3,4,6,8 0,1,2,3,4); times NativeReader's LS decoding of each coding with each number of bands decoded at once and of fit helpers a channel, against the reader's own choice (through the system properties nativereader.bands and nativereader.helpers, which the reader otherwise leaves alone) |
+| LSDecodeBench | `java LSDecodeBench image [quant shift runs bands codings]` (default 0 0 2 1,8,32 A,T,H,N); times NativeReader's LS decoding of each coding with each number of bands decoded at once (1 to 8) and of fit helpers a channel (0, 1, 2, 4), against the reader's own choice (through the system properties nativereader.bands and nativereader.helpers, which the reader otherwise leaves alone) |
 | CoderBench | asks for an image; makes its deltas as Save does, then times the mixed coder in Java (packMixedDeltasJava) and in C through JNI, checking the bytes are the same |
 
 The Java launches give the JVM `--enable-native-access=ALL-UNNAMED`, which
@@ -342,6 +357,20 @@ a program that keeps running would have it; a 2 x 2 scrubjay needs about 3 GB
 -XX:+UseParallelGC; it made no difference). The runs on fewer processors tell
 Java how many it has (-XX:ActiveProcessorCount), as it doesn't always see an
 affinity limit.
+
+ArwDemosaic, which the Makefile builds in native (if zlib is installed:
+`pacman -S mingw-w64-ucrt-x86_64-zlib` in an MSYS2 window on Windows), is
+DeltaEncoder's ArwDemosaic.java in C, from a command prompt:
+
+```
+native\ArwDemosaic file.ARW out.png [--white-balance | --srgb]
+```
+
+By default the camera's own linear colours (values times 4) with an ICC
+profile and text entries; --white-balance also applies the camera's white
+balance; --srgb gives standard sRGB. It writes the same file, byte for byte,
+as the Java and Python versions (the pixels are the same whatever the zlib),
+reading the ARW itself (A7 IV Lossless Comp L) with no raw library.
 
 On a rented machine: native/cloud_setup.sh, pasted as the machine's startup
 script ("user data" on AWS) when launching it from an Ubuntu image, installs
