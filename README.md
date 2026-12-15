@@ -372,7 +372,8 @@ By default the camera's own linear colours (values times 4) with an ICC
 profile and text entries; --white-balance also applies the camera's white
 balance; --srgb gives standard sRGB. It writes the same file, byte for byte,
 as the Java and Python versions (the pixels are the same whatever the zlib),
-reading the ARW itself (A7 IV Lossless Comp L) with no raw library.
+reading the ARW itself (A7 IV Lossless Comp L,
+Uncompressed or Compressed) with no raw library.
 
 On a rented machine: native/cloud_setup.sh, pasted as the machine's startup
 script ("user data" on AWS) when launching it from an Ubuntu image, installs
