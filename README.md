@@ -219,7 +219,7 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | native/ContextTables.c, .h | ContextTables' Context tables coding in C: ContextTables_code (each pixel's own context, ContextTables_ownContext), ContextTables_decoder (version 2's tables, when they fit, by context itself and a byte a symbol: TablesDecoder_nextOwn), ContextTables_pixel (with DeltaMapper_decodeRowFitChannelsWith) and ContextTables_average, ContextTables_check: the same bytes and deltas; version 1's tables decoded by TablesDecoder_next, which DeltaMapper_decodeTablesRowFitChannels and _decodeTablesAverageChannels call at each pixel, after its model's context alone |
 | native/LengthCoding.c, .h | the bit streams, canonical Huffman tables and compact code lengths (LengthCoding's BitReader, BitWriter, Table, writeLengthSymbols and readLengthSymbols) that NeighbourMapper.c and ContextTables.c share |
 | native/BlockPool.c, .h | the library's memory, kept for reuse: every C file includes BlockPool.h last, which makes its malloc, calloc, realloc and free the pool's; freed blocks of 1 MB or more are kept (up to a quarter of the memory, at most 2 GB) and handed out again, so a program that keeps running doesn't get fresh memory, page by page from the system, for every frame |
-| native/ArwReader.c, .h, ArwDemosaic.c | not part of the library: the command-line program ArwDemosaic, DeltaEncoder's ArwReader.java and ArwDemosaic.java in C (a Sony ARW to a 16-bit PNG; see Running) |
+| native/ArwReader.c, .h, DngReader.c, .h, Demosaicer.c | not part of the library: the stand-alone command-line program Demosaicer, DeltaEncoder's ArwReader.java, DngReader.java, ArwDemosaic.java, DngDemosaic.java and Demosaicer.java's command line in C (Sony ARW and DNG files, or folders of them, to 16-bit PNGs; see Running) |
 | native/DeltaMapper_jni.c | the native methods DeltaMapper.java declares (rowFitPlane, packMixedDeltasNative, decodeRowFitChannelsNative, decodeAverageChannelsNative, getPixelsNative, applyQuantizeNative, applyPreviewNative, checkMixedDeltasNative, rebuildRowFitChannelsNative), NativeWriter declares (stringListNative, packRegularCodeNative, huffmanDecodeNative, rebuildHuffmanChannelsNative) and NativePacketWriter declares (segmentNative, packSegmentsNative, restoreNative, restoreDeltasNative), built with DeltaMapper.c, ArithmeticMapper.c, StringMapper.c, CodeMapper.c, SegmentMapper.c and BlockPool.c into the library DeltaMapper |
 
 ## Setting up Eclipse (Windows and Linux)
@@ -360,20 +360,27 @@ a program that keeps running would have it; a 2 x 2 scrubjay needs about 3 GB
 Java how many it has (-XX:ActiveProcessorCount), as it doesn't always see an
 affinity limit.
 
-ArwDemosaic, which the Makefile builds in native (if zlib is installed:
+Demosaicer, which the Makefile builds in native (if zlib is installed:
 `pacman -S mingw-w64-ucrt-x86_64-zlib` in an MSYS2 window on Windows), is
-DeltaEncoder's ArwDemosaic.java in C, from a command prompt:
+DeltaEncoder's Demosaicer.java command line in C, a stand-alone program for
+scripts and batch jobs (it needs neither Java nor the library), from a
+command prompt:
 
 ```
-native\ArwDemosaic file.ARW out.png [--white-balance | --srgb]
+native\Demosaicer in out [--white-balance | --srgb] [--as-stored]
 ```
 
-By default the camera's own linear colours (values times 4) with an ICC
-profile and text entries; --white-balance also applies the camera's white
-balance; --srgb gives standard sRGB. It writes the same file, byte for byte,
-as the Java and Python versions (the pixels are the same whatever the zlib),
-reading the ARW itself (A7 IV Lossless Comp L,
-Uncompressed or Compressed) with no raw library.
+in is a raw file (a Sony ARW, or a DNG such as a phone's) or a folder of
+them, out the PNG to write or a folder for the PNGs (made if it isn't there;
+a folder's PNGs are named name.png, name_wb.png or name_srgb.png). By default
+the camera's own linear colours (values times 4) with an ICC profile and
+text entries, turned upright; --white-balance also applies the camera's white
+balance; --srgb gives standard sRGB; --as-stored leaves the image as the
+sensor recorded it. It writes the same files, byte for byte, as the Java and
+Python versions (the pixels are the same whatever the zlib), reading the
+files itself (an ARW: A7 IV Lossless Comp L, Uncompressed or Compressed; a
+DNG: a colour mosaic or linear raw, uncompressed or lossless JPEG) with no
+raw library.
 
 On a rented machine: native/cloud_setup.sh, pasted as the machine's startup
 script ("user data" on AWS) when launching it from an Ubuntu image, installs
