@@ -49,7 +49,9 @@ DeltaEncoder's, whole). Everything is coded at the image's precision: Color
 Resolution drops up to depth - 1 bits; Smoothing works in a square-root
 domain where the sensor's noise is about the same at every brightness
 (SmoothMapper, DeltaEncoder's, whole; in C with the library,
-DeltaMapper_smooth, native version 25); every coding, delta type and band
+DeltaMapper_smooth, native version 25; Smoothing > Levels for the Camera
+and ISO sets the levels measured for the camera at the shot's ISO, from the
+PNG's text entries, so far the A7 IV's); every coding, delta type and band
 count works as for 8 bits. The preview shows camera colours with their white
 balance, colour matrix and sRGB curve. The file starts with a prefix
 (DeepImage: 'D', the depth and the PNG's profile, gamma and text entries),
@@ -201,7 +203,7 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | java/src/ArithmeticMapper.java | the arithmetic and range coders (RangeEncoder, RangeDecoder, Arriving): DeltaEncoder's ArithmeticMapper, whole, plus Arriving.awaitAll |
 | java/src/ResizeMapper.java, ViewerSupport.java | resizing (resize, resize2); the windows, dialogs and parallel helpers |
 | java/src/SmoothMapper.java | DeltaEncoder's, whole: Quantization > Smoothing in Java (8-bit values, and deep images in the square-root domain), the same image as DeltaMapper_smooth |
-| java/src/DeepImage.java, ArwDemosaic.java, ArwReader.java | DeltaEncoder's, whole: deep images (16-bit PNGs read, their preview, the coded files' prefix, the PNG the reader writes, with ArwDemosaic's PNG writer) |
+| java/src/DeepImage.java, ArwDemosaic.java, ArwReader.java, MosaicMapper.java, Exif.java | DeltaEncoder's, whole: deep images (16-bit PNGs read, their preview, the coded files' prefix, the PNG the reader writes, with ArwDemosaic's PNG writer; the shot's ISO and the rest, for the smoothing levels) |
 | java/src/CodeMapper.java, StringMapper.java, SegmentMapper.java | DeltaEncoder's, whole: NativeWriter and NativeReader use CodeMapper's and StringMapper's Huffman coding, the Packet pair all three (the Java when the library isn't there) |
 | native/DeltaMapper.c, .h | DeltaMapper's methods in C, under the same names (so far RowFit: RowFit_init, _start, _moveTo, _addColumns, _solveRow, _solvePoints, _predict, _plane) |
 | native/DeltaMapper.c, .h (2) | ... and the context aware coder: DeltaMapper_packMixedDeltas (MixedModels_init, _contexts, _contextsRow, _update, _encode), the same bytes as packMixedDeltas |
