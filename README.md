@@ -51,7 +51,8 @@ domain where the sensor's noise is about the same at every brightness
 (SmoothMapper, DeltaEncoder's, whole; in C with the library,
 DeltaMapper_smooth, native version 25; Smoothing > Levels for the Camera
 and ISO sets the levels measured for the camera at the shot's ISO, from the
-PNG's text entries, so far the A7 IV's); every coding, delta type and band
+PNG's text entries, so far the A7 IV's and the Galaxy S24 Ultra's main
+camera and 5x telephoto in MotionCam's DNGs); every coding, delta type and band
 count works as for 8 bits. The preview shows camera colours with their white
 balance, colour matrix and sRGB curve. The file starts with a prefix
 (DeepImage: 'D', the depth and the PNG's profile, gamma and text entries),
