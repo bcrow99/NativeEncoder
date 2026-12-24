@@ -368,15 +368,17 @@ scripts and batch jobs (it needs neither Java nor the library), from a
 command prompt:
 
 ```
-native\Demosaicer in out [--white-balance | --srgb] [--as-stored]
+native\Demosaicer in out [--white-balance | --srgb | --srgb8] [--as-stored]
 ```
 
 in is a raw file (a Sony ARW, or a DNG such as a phone's) or a folder of
 them, out the PNG to write or a folder for the PNGs (made if it isn't there;
-a folder's PNGs are named name.png, name_wb.png or name_srgb.png). By default
+a folder's PNGs are named name.png, name_wb.png, name_srgb.png or
+name_srgb8.png). By default
 the camera's own linear colours (values times 4) with an ICC profile and
 text entries, turned upright; --white-balance also applies the camera's white
-balance; --srgb gives standard sRGB; --as-stored leaves the image as the
+balance; --srgb gives standard sRGB, and --srgb8 the same in 8 bits (as a
+JPEG holds); --as-stored leaves the image as the
 sensor recorded it. It writes the same files, byte for byte, as the Java and
 Python versions (the pixels are the same whatever the zlib), reading the
 files itself (an ARW: A7 IV Lossless Comp L, Uncompressed or Compressed; a
