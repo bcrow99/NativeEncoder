@@ -61,7 +61,23 @@ NativeReader file [out.png]` writes the decoded image: a deep one as a 16-bit
 PNG with its profile and text entries (byte-identical to the original when
 coded losslessly), an 8-bit one as an ordinary PNG. The files and PNGs are
 GenericWriter's and GenericReader's (and DeltaEncoder3's generic_writer.py's
-and generic_reader.py's), byte for byte.
+and generic_reader.py's), byte for byte. A deep image's contexts (the context
+aware coding's and the Context tables') see its deltas, values and
+predictions shifted right to about 10 bits (DeepImage.contextShift: depth -
+Color Resolution - 10), 1-5% smaller files; in C the decoders keep shifted
+copies of each channel's deltas and values as they rebuild them, and the
+coder and the check shift theirs first (native version 26). The prefix is
+then version 2; version 1's files are still read, unshifted.
+
+**NativeWriter2 and NativeReader2** are DeltaEncoder's GenericWriter2 and
+GenericReader2 (the Generic 2 format: the least-squares deltas, context
+aware, with Pixel Error, the error quantized in the coding's loop, Chroma
+Resolution, Chroma Error and the error signs' model; see DeltaEncoder's
+README) with each band coded and decoded in C when the library is there
+(DeltaMapper_nearCodeBand and DeltaMapper_nearDecodeBand: the fit, the
+quantizing and the coder in one loop; about 3 times as fast as the Java on a
+band). The files are GenericWriter2's and generic_writer2.py's, byte for
+byte, and the Java does the same without the library.
 
 In C so far: the writer's least-squares fit (DeltaMapper.RowFit.plane), its
 context aware coder (DeltaMapper.packMixedDeltas) and decode check, and its
@@ -119,7 +135,7 @@ into the image, in one pass; and the LS writer refits the bands' first rows
 all at once. Together, on the Ryzen with 16 threads, Huffman Avg went from
 1.04 to 0.69 s (encode and decode) and Mixed Avg from 1.79 to 1.31 s. The
 Huffman reader also decodes and rebuilds each Avg band in one C step
-(NativeWriter.huffmanAverage; native version 16). Version 17 added the neighbour Huffman decoding in C (native/NeighbourMapper.c), version 18 its coding, version 19 the flipped signs (Neighbour Huffman version 2), version 20 the second opinions (Neighbour Huffman version 3, decoded inside the rebuilding: DeltaMapper_decodeRowFitChannelsWith, NeighbourMapper_average), version 21 the Context tables (ContextTables.c; NeighbourMapper.c's bit streams and code lengths moved to LengthCoding.c, which both use), version 22 Context tables version 2 (each channel's own contexts: ContextTables_pixel, ContextTables_average), version 23 Huffman's bit-pair transform kept for as many passes as make the Huffman code smallest (StringMapper_compressStringsForHuffman).
+(NativeWriter.huffmanAverage; native version 16). Version 17 added the neighbour Huffman decoding in C (native/NeighbourMapper.c), version 18 its coding, version 19 the flipped signs (Neighbour Huffman version 2), version 20 the second opinions (Neighbour Huffman version 3, decoded inside the rebuilding: DeltaMapper_decodeRowFitChannelsWith, NeighbourMapper_average), version 21 the Context tables (ContextTables.c; NeighbourMapper.c's bit streams and code lengths moved to LengthCoding.c, which both use), version 22 Context tables version 2 (each channel's own contexts: ContextTables_pixel, ContextTables_average), version 23 Huffman's bit-pair transform kept for as many passes as make the Huffman code smallest (StringMapper_compressStringsForHuffman). Version 26 the deep images' contexts' shift (all the context aware and Context tables functions take it) and NativeWriter2's bands (DeltaMapper_nearCodeBand, _nearDecodeBand).
 
 With the context aware coding the coder, which both share, is most of the
 time. Its C decoder was sped up (about 12% on one core: the earlier
@@ -197,6 +213,7 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | File | What it is |
 |---|---|
 | java/src/NativeWriter.java | the writer: SimpleWriter2 1.1 and HuffmanWriter in one, with the Delta (LS, Avg) and Entropy (Context aware, Context tables, Huffman, Huffman tables) menus; the Huffman coding (huffmanCode, huffmanRead, huffmanDecode) and its native methods (stringListNative, packRegularCodeNative, huffmanDecodeNative, rebuildHuffmanChannelsNative) |
+| java/src/NativeWriter2.java, NativeReader2.java | DeltaEncoder's GenericWriter2 and GenericReader2 (Generic 2 format), each band coded and decoded in C with the library (codeBandNative, decodeBandNative) |
 | java/src/NativeReader.java | the reader for all its formats (decodeMixed: streaming, each channel as its bytes arrive; decodeHuffman, decodeTables, decodeAlone: read, then decoded and rebuilt a band at a time) |
 | java/src/ContextTables.java, NeighbourMapper.java, LengthCoding.java | DeltaEncoder's, whole: the Context tables coding, the neighbour Huffman coding (the Java when the library isn't there), and the table machinery they and the Huffman coding share |
 | java/src/NativePacketWriter.java, NativePacketReader.java | DeltaEncoder's PacketWriter and PacketReader (2.2; Packet format 'P'), with the segmentation, the reader's deltas and its last steps in C. The reader's native methods are the writer's (segmentNative, packSegmentsNative, restoreNative, restoreDeltasNative) |
@@ -211,6 +228,7 @@ channel's coding, each a serial loop: more bands is the way to go faster.
 | native/DeltaMapper.c, .h (3) | ... and the reader's decoding: DeltaMapper_decodeRowFitChannels (MixedModels_decode, _earlierRows; each channel's decoder and helper threads, as RowWave), the same deltas and values as getValuesFromRowFitChannels; DeltaMapper_decodeAverageChannels, the same for the average deltas (getValuesFromAverageChannels: each channel's decoder thread, with the average of left and above in place of the fit) |
 | native/DeltaMapper.c, .h (4) | ... and the reader's last steps: DeltaMapper_getPixels (getBlueGreenRed, ResizeMapper.resize2 or resize, and getPixel in one pass, on threads), the same image as the Java. resize's maps come from DeltaMapper.resizeMap, which runs ResizeMapper.resizeX and resizeY on a line of known values |
 | native/DeltaMapper.c, .h (5) | ... and the writer's Apply (DeltaMapper_applyQuantize, _applyPreview) and decode check (DeltaMapper_checkMixedDeltas) |
+| native/DeltaMapper.c, .h (7) | ... and NativeWriter2's bands: DeltaMapper_nearCodeBand and _nearDecodeBand (the fit, the errors quantized in the loop, the context aware coding with the error signs' model, extra_context), the same bytes and values as codeBand and decodeBand |
 | native/DeltaMapper.c, .h (6) | ... and NativeReader's fit for Huffman files: DeltaMapper_rebuildRowFitChannels (the decoder's threads with the deltas given, nothing decoded, or each channel's deltas Huffman decoded in its own thread first), the same values as getValuesFromRowFitDeltas. In NativeHuffmanReader each channel's fit can be shared among several helper threads, or solved by the channel's own thread with none (DeltaMapper.fitHelpers: 0 to 4, from the cores and the bands, so that the bands' threads don't crowd the cores), with the same result; NativeSimpleReader keeps one, since its decoder, not the fit, sets its pace |
 | native/StringMapper.c, .h | StringMapper's unary strings in C for the Huffman and Packet pairs: StringMapper_getStringList (getHistogram, getRankTable, packStrings, compressStringsForHuffman), _compressStrings, _compressStringsForHuffman, _decompressStrings, _unpackStrings; the bit-pair transforms run a byte at a time through tables made from the Java's rules (once, when the library is loaded), and the unary strings read a byte's worth of values at a time (BYTE_VALUES) or a value at a time: the same bits |
 | native/SegmentMapper.c, .h | SegmentMapper's segmentation in C for the Packet pair: SegmentMapper_getSegmentedData3 (segment, merge3 with its compressing on threads, combine3), _packSegments3, and _restore (unpackSegments3 and restore2, decompressing on threads): the same segments, bytes and strings |
@@ -317,6 +335,7 @@ shared from java/launch:
 |---|---|
 | NativeWriter | asks for an image; File > Save writes `foo` in the java folder (with the C fit if native has the library), coded as the Delta and Entropy menus say, and checked by decoding it back if File > Decode Check is on (it's off unless switched on: the check takes about as long as decoding the file, and a file that doesn't decode right is found by its reader instead; then, with the check on, Save says whether the writer or the reader is at fault). From a command line, every writer takes the file to save to after the image (`java NativeWriter image.jpg out.bin`); without one, Save writes `foo` |
 | NativeReader | asks for a file (e.g. that `foo`): Simple 2 or Huffman, LS or Avg |
+| NativeWriter2, NativeReader2 | the same for the Generic 2 format (GenericWriter2's window: Quantization with Pixel Error and Chroma, View > Decoded, Original and Error) |
 | NativePacketWriter, NativePacketReader | the same for the Packet pair (Save writes `foo` too, and says "Native methods: C (...)" or Java) |
 | RowFitBench | asks for an image; times RowFit's fit in Java and, if the library is built, in C through JNI (as NativeWriter runs it), and writes native/rowfit.dump |
 | bench_RowFit (Windows / Linux), bench_RowFit_native (...) | the C half: reads native/rowfit.dump, checks every prediction against the Java's, and times the same way |
