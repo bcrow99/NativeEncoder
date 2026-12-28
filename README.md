@@ -335,7 +335,7 @@ shared from java/launch:
 |---|---|
 | NativeWriter | asks for an image; File > Save writes `foo` in the java folder (with the C fit if native has the library), coded as the Delta and Entropy menus say, and checked by decoding it back if File > Decode Check is on (it's off unless switched on: the check takes about as long as decoding the file, and a file that doesn't decode right is found by its reader instead; then, with the check on, Save says whether the writer or the reader is at fault). From a command line, every writer takes the file to save to after the image (`java NativeWriter image.jpg out.bin`); without one, Save writes `foo` |
 | NativeReader | asks for a file (e.g. that `foo`): Simple 2 or Huffman, LS or Avg |
-| NativeWriter2, NativeReader2 | the same for the Generic 2 format (GenericWriter2's window: Quantization with Pixel Error and Chroma, View > Decoded, Original and Error) |
+| NativeWriter2, NativeReader2 | the same for the Generic 2 format (GenericWriter2's window: Quantization with Luma Error and Chroma, View > Decoded, Original and Error) |
 | NativePacketWriter, NativePacketReader | the same for the Packet pair (Save writes `foo` too, and says "Native methods: C (...)" or Java) |
 | RowFitBench | asks for an image; times RowFit's fit in Java and, if the library is built, in C through JNI (as NativeWriter runs it), and writes native/rowfit.dump |
 | bench_RowFit (Windows / Linux), bench_RowFit_native (...) | the C half: reads native/rowfit.dump, checks every prediction against the Java's, and times the same way |
