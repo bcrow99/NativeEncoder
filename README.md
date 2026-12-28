@@ -52,7 +52,7 @@ domain where the sensor's noise is about the same at every brightness
 DeltaMapper_smooth, native version 25; Smoothing > Levels for the Camera
 and ISO sets the levels measured for the camera at the shot's ISO, from the
 PNG's text entries, so far the A7 IV's and the Galaxy S24 Ultra's main
-camera and 5x telephoto in MotionCam's DNGs, and for Demosaicer's 8-bit sRGB PNGs the A7 IV's and the S24 Ultra main camera and 5x telephoto's 8-bit table; with rows for the A7 IV's FE 24-105mm F4 G OSS and Sigma 150-600mm, found by the PNG's "Lens" entry, which Demosaicer writes from the raw file's LensModel; a phone's camera unit is its "Sensor" entry, such as "main camera"); every coding, delta type and band
+camera and 5x telephoto in MotionCam's DNGs, and for Demosaicer's 8-bit sRGB PNGs the A7 IV's and the S24 Ultra main camera and 5x telephoto's 8-bit table; with rows for the A7 IV's FE 24-105mm F4 G OSS and Sigma 150-600mm, found by the PNG's "Lens" entry, which Demosaicer writes from the raw file's LensModel; a phone's camera unit is its "Sensor" entry, such as "main camera"; an entry can be limited to a range of exposure times, f-numbers and focal lengths, and Demosaicer also writes the lens's "Lens range"); every coding, delta type and band
 count works as for 8 bits. The preview shows camera colours with their white
 balance, colour matrix and sRGB curve. The file starts with a prefix
 (DeepImage: 'D', the depth and the PNG's profile, gamma and text entries),
